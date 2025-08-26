@@ -141,14 +141,14 @@ impl HistoryCell for ExecCell {
                 .duration
                 .map(format_duration)
                 .unwrap_or_else(|| "unknown".to_string());
-            let mut result = if output.exit_code == 0 {
-                Line::from("✓".green().bold())
-            } else {
-                Line::from(vec![
-                    "✗".red().bold(),
-                    format!(" ({})", output.exit_code).into(),
-                ])
-            };
+        let mut result = if output.exit_code == 0 {
+            Line::from("⏺".green().bold())
+        } else {
+            Line::from(vec![
+                "⏺".red().bold(),
+                format!(" ({})", output.exit_code).into(),
+            ])
+        };
 
             result.push_span(format!(" • {duration}").dim());
             lines.push(result);
@@ -237,7 +237,8 @@ fn pretty_provider_name(id: &str) -> String {
 /// Improvements here could be to condition this behavior on terminal,
 /// or possibly on emoji.
 fn padded_emoji(emoji: &str) -> String {
-    format!("{emoji}\u{200A} ")
+    // Use a single regular space between emoji and label.
+    format!("{emoji} ")
 }
 
 /// Convenience function over `padded_emoji()`.
@@ -299,10 +300,15 @@ pub(crate) fn new_session_info(
 }
 
 pub(crate) fn new_user_prompt(message: String) -> PlainHistoryCell {
+    // Render user text as lighter lines, each prefixed with "> ".
     let mut lines: Vec<Line<'static>> = Vec::new();
     lines.push(Line::from(""));
-    lines.push(Line::from("user".cyan().bold()));
-    lines.extend(message.lines().map(|l| Line::from(l.to_string())));
+    for raw in message.lines() {
+        lines.push(Line::from(vec![
+            "> ".into(),
+            Span::raw(raw.to_string()).style(Style::default().add_modifier(Modifier::DIM)),
+        ]));
+    }
 
     PlainHistoryCell { lines }
 }
@@ -359,13 +365,12 @@ fn new_parsed_command(
     include_header: bool,
 ) -> Vec<Line<'static>> {
     let mut lines: Vec<Line> = Vec::new();
-    // Leading spacer and header line above command list
+    // Leading spacer above command list (no ">_" header line)
     if include_header {
         lines.push(Line::from(""));
-        lines.push(Line::from(">_".magenta()));
     }
 
-    // Determine the leading status marker: spinner while running, ✓ on success, ✗ on failure.
+    // Determine the leading status marker: spinner while running, ⏺ on success/failure.
     let status_marker: Span<'static> = match output {
         None => {
             // Animated braille spinner – choose frame based on elapsed time.
@@ -376,12 +381,12 @@ fn new_parsed_command(
             let ch = FRAMES[idx];
             Span::raw(format!("{ch}"))
         }
-        Some(o) if o.exit_code == 0 => Span::styled("✓", Style::default().fg(Color::Green)),
-        Some(_) => Span::styled("✗", Style::default().fg(Color::Red)),
+        Some(o) if o.exit_code == 0 => Span::styled("⏺", Style::default().fg(Color::Green)),
+        Some(_) => Span::styled("⏺", Style::default().fg(Color::Red)),
     };
 
     for parsed in parsed_commands.iter() {
-        let text = match parsed {
+        let mut text = match parsed {
             ParsedCommand::Read { name, .. } => padded_emoji_with("📖", name),
             ParsedCommand::ListFiles { cmd, path } => match path {
                 Some(p) => padded_emoji_with("📂", p),
@@ -399,6 +404,26 @@ fn new_parsed_command(
             ParsedCommand::Unknown { cmd } => padded_emoji_with("⌨", cmd),
             ParsedCommand::Noop { cmd } => padded_emoji_with("🔄", cmd),
         };
+        // Append brief summary for common tools when possible
+        if let Some(o) = output {
+            if o.exit_code == 0 {
+                match parsed {
+                    ParsedCommand::Read { .. } => {
+                        let n = o.stdout.lines().count();
+                        text = format!("{text} — Read {n} lines");
+                    }
+                    ParsedCommand::ListFiles { .. } => {
+                        let n = o
+                            .stdout
+                            .lines()
+                            .filter(|l| !l.trim().is_empty())
+                            .count();
+                        text = format!("{text} — Listed {n} paths");
+                    }
+                    _ => {}
+                }
+            }
+        }
         // Prefix: two spaces, marker, space. Continuations align under the text block.
         for (j, line_text) in text.lines().enumerate() {
             if j == 0 {
@@ -429,14 +454,13 @@ fn new_exec_command_generic(
     include_header: bool,
 ) -> Vec<Line<'static>> {
     let mut lines: Vec<Line<'static>> = Vec::new();
-    // Leading spacer and header line above command list
+    // Leading spacer above command list (no ">_" header line)
     if include_header {
         lines.push(Line::from(""));
-        lines.push(Line::from(">_".magenta()));
     }
     let command_escaped = strip_bash_lc_and_escape(command);
 
-    // Determine marker: spinner while running, ✓/✗ when completed
+    // Determine marker: spinner while running, ⏺ when completed
     let status_marker: Span<'static> = match output {
         None => {
             const FRAMES: &[char] = &['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
@@ -446,8 +470,8 @@ fn new_exec_command_generic(
             let ch = FRAMES[idx];
             Span::raw(format!("{ch}"))
         }
-        Some(o) if o.exit_code == 0 => Span::styled("✓", Style::default().fg(Color::Green)),
-        Some(_) => Span::styled("✗", Style::default().fg(Color::Red)),
+        Some(o) if o.exit_code == 0 => Span::styled("⏺", Style::default().fg(Color::Green)),
+        Some(_) => Span::styled("⏺", Style::default().fg(Color::Red)),
     };
 
     for (i, line) in command_escaped.lines().enumerate() {
@@ -811,7 +835,7 @@ pub(crate) fn empty_mcp_output() -> PlainHistoryCell {
         Line::from(""),
         Line::from("/mcp".magenta()),
         Line::from(""),
-        Line::from(vec!["🔌  ".into(), "MCP Tools".bold()]),
+        Line::from(vec!["🔌 ".into(), "MCP Tools".bold()]),
         Line::from(""),
         Line::from("  • No MCP servers configured.".italic()),
         Line::from(vec![
@@ -836,7 +860,7 @@ pub(crate) fn new_mcp_tools_output(
     let mut lines: Vec<Line<'static>> = vec![
         Line::from("/mcp".magenta()),
         Line::from(""),
-        Line::from(vec!["🔌  ".into(), "MCP Tools".bold()]),
+        Line::from(vec!["🔌 ".into(), "MCP Tools".bold()]),
         Line::from(""),
     ];
 
@@ -1022,21 +1046,16 @@ pub(crate) fn new_patch_event(
 ) -> PlainHistoryCell {
     let title = match &event_type {
         PatchEventType::ApprovalRequest => "proposed patch",
-        PatchEventType::ApplyBegin {
-            auto_approved: true,
-        } => "✏️ Applying patch",
-        PatchEventType::ApplyBegin {
-            auto_approved: false,
-        } => {
-            let lines: Vec<Line<'static>> = vec![
-                Line::from(""),
-                Line::from("✏️ Applying patch".magenta().bold()),
-            ];
-            return PlainHistoryCell { lines };
-        }
+        PatchEventType::ApplyBegin { .. } => "Wrote to",
     };
 
     let mut lines: Vec<Line<'static>> = create_diff_summary(title, &changes, event_type);
+    // Prepend a green circle to the summary header line.
+    if let Some(first) = lines.first_mut() {
+        first
+            .spans
+            .insert(0, Span::styled("⏺ ", Style::default().fg(Color::Green)));
+    }
     // Add leading blank separator for the cell
     lines.insert(0, Line::from(""));
 
@@ -1046,8 +1065,11 @@ pub(crate) fn new_patch_event(
 pub(crate) fn new_patch_apply_failure(stderr: String) -> PlainHistoryCell {
     let mut lines: Vec<Line<'static>> = Vec::new();
 
-    // Failure title
-    lines.push(Line::from("✘ Failed to apply patch".magenta().bold()));
+    // Failure title (red circle per style change)
+    lines.push(Line::from(vec![
+        Span::styled("⏺ ", Style::default().fg(Color::Red)),
+        Span::from("Failed to apply patch").magenta().bold(),
+    ]));
 
     if !stderr.trim().is_empty() {
         lines.extend(output_lines(
@@ -1220,12 +1242,11 @@ mod tests {
         }];
         let lines = exec_command_lines(&[], &parsed, None, None, true);
         assert!(lines.len() >= 4);
-        // Leading spacer then header line
+        // Leading spacer then first rendered command line (no ">_" header)
         assert!(lines[0].spans.is_empty() || lines[0].spans[0].content.is_empty());
-        assert_eq!(lines[1].spans[0].content, ">_");
         // First rendered command line starts with two-space + marker.
-        assert_eq!(lines[2].spans[0].content, "  ");
+        assert_eq!(lines[1].spans[0].content, "  ");
         // Continuation lines align under the text block.
-        assert_eq!(lines[3].spans[0].content, "    ");
+        assert_eq!(lines[2].spans[0].content, "    ");
     }
 }
