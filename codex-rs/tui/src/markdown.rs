@@ -3,6 +3,7 @@ use codex_core::config::Config;
 use codex_core::config_types::UriBasedFileOpener;
 use ratatui::text::Line;
 use ratatui::text::Span;
+use ratatui::style::{Color, Style, Stylize};
 use std::borrow::Cow;
 use std::path::Path;
 
@@ -32,7 +33,9 @@ fn append_markdown_with_opener_and_cwd(
             Segment::Text(s) => {
                 let processed = rewrite_file_citations(&s, file_opener, cwd);
                 let rendered = tui_markdown::from_str(&processed);
-                crate::render::line_utils::push_owned_lines(&rendered.lines, lines);
+                for l in &rendered.lines {
+                    lines.push(stylize_inline_code(l));
+                }
             }
             Segment::Code { content, .. } => {
                 // Emit the code content exactly as-is, line by line.
@@ -50,6 +53,25 @@ fn append_markdown_with_opener_and_cwd(
             }
         }
     }
+}
+
+/// Post-process a rendered markdown line to color inline code (text between backticks)
+/// without affecting other styles (e.g., bold) emitted by the markdown renderer.
+fn stylize_inline_code(line: &Line<'_>) -> Line<'static> {
+    // Many markdown renderers style inline code with a background color.
+    // Treat any span that has a background set as inline code and recolor it
+    // to light blue foreground with no background. Leave other styles as-is
+    // so bold/italic from the renderer are preserved elsewhere.
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    for s in &line.spans {
+        let text = s.content.as_ref().to_string();
+        if s.style.bg.is_some() {
+            spans.push(Span::from(text.light_blue()));
+        } else {
+            spans.push(Span { style: s.style, content: std::borrow::Cow::Owned(text) });
+        }
+    }
+    Line { style: line.style, alignment: line.alignment, spans }
 }
 
 /// Rewrites file citations in `src` into markdown hyperlinks using the
