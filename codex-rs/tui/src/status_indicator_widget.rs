@@ -14,7 +14,6 @@ use ratatui::widgets::WidgetRef;
 
 use crate::app_event::AppEvent;
 use crate::app_event_sender::AppEventSender;
-use crate::shimmer::shimmer_spans;
 use crate::tui::FrameRequester;
 use textwrap::Options as TwOptions;
 use textwrap::WordSplitter;
@@ -100,9 +99,14 @@ impl WidgetRef for StatusIndicatorWidget {
             .schedule_frame_in(Duration::from_millis(32));
         let elapsed = self.start_time.elapsed().as_secs();
 
-        // Plain rendering: no borders or padding so the live cell is visually indistinguishable from terminal scrollback.
-        let mut spans = vec![" ".into()];
-        spans.extend(shimmer_spans(&self.header));
+        // Plain rendering: prefix with a single‑char spinner and show elapsed seconds.
+        // Frames: simple braille sequence, 1 character at a time.
+        const FRAMES: &[char] = &['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+        let spinner = {
+            let idx = (self.start_time.elapsed().as_millis() / 100) as usize % FRAMES.len();
+            FRAMES[idx]
+        };
+        let mut spans = vec![format!("{spinner}").into(), " ".into(), self.header.clone().into()];
         spans.extend(vec![
             " ".into(),
             format!("({elapsed}s • ").dim(),

@@ -261,6 +261,12 @@ impl BottomPane {
         }
     }
 
+    /// Hide the composer's placeholder hint (after the first user message).
+    pub(crate) fn hide_placeholder(&mut self) {
+        self.composer.clear_placeholder();
+        self.request_redraw();
+    }
+
     pub(crate) fn ctrl_c_quit_hint_visible(&self) -> bool {
         self.ctrl_c_quit_hint
     }

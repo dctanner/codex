@@ -111,6 +111,8 @@ pub(crate) struct ChatWidget {
     frame_requester: FrameRequester,
     // Whether to include the initial welcome banner on session configured
     show_welcome_banner: bool,
+    // Track if we've sent at least one user message to hide suggestions.
+    has_sent_first_user_message: bool,
     last_history_was_exec: bool,
     // User messages queued while a turn is in progress
     queued_user_messages: VecDeque<UserMessage>,
@@ -591,6 +593,7 @@ impl ChatWidget {
             last_history_was_exec: false,
             queued_user_messages: VecDeque::new(),
             show_welcome_banner: true,
+            has_sent_first_user_message: false,
         }
     }
 
@@ -636,6 +639,7 @@ impl ChatWidget {
             last_history_was_exec: false,
             queued_user_messages: VecDeque::new(),
             show_welcome_banner: false,
+            has_sent_first_user_message: false,
         }
     }
 
@@ -875,6 +879,10 @@ impl ChatWidget {
         // Only show the text portion in conversation history.
         if !text.is_empty() {
             self.add_to_history(history_cell::new_user_prompt(text.clone()));
+            if !self.has_sent_first_user_message {
+                self.has_sent_first_user_message = true;
+                self.bottom_pane.hide_placeholder();
+            }
         }
     }
 

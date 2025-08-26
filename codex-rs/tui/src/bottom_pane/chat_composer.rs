@@ -143,7 +143,10 @@ impl ChatComposer {
     }
 
     pub fn desired_height(&self, width: u16) -> u16 {
-        self.textarea.desired_height(width - 1)
+        // Account for a full box (left+right borders) and top+bottom borders.
+        let inner_w = width.saturating_sub(2);
+        self.textarea.desired_height(inner_w)
+            .saturating_add(2)
             + match &self.active_popup {
                 ActivePopup::None => 1u16,
                 ActivePopup::Command(c) => c.calculate_required_height(),
@@ -159,11 +162,17 @@ impl ChatComposer {
         };
         let [textarea_rect, _] =
             Layout::vertical([Constraint::Min(1), Constraint::Max(popup_height)]).areas(area);
-        let mut textarea_rect = textarea_rect;
-        textarea_rect.width = textarea_rect.width.saturating_sub(1);
-        textarea_rect.x += 1;
+        // Cursor is placed within the inner content area of the box,
+        // offset by the static " > " prefix (3 cols).
+        let inner = textarea_rect.inner(Margin::new(1, 1));
+        let content = Rect::new(
+            inner.x.saturating_add(3),
+            inner.y,
+            inner.width.saturating_sub(3),
+            inner.height,
+        );
         let state = self.textarea_state.borrow();
-        self.textarea.cursor_pos_with_state(textarea_rect, &state)
+        self.textarea.cursor_pos_with_state(content, &state)
     }
 
     /// Returns true if the composer currently contains no user input.
@@ -277,6 +286,11 @@ impl ChatComposer {
         self.textarea.insert_element(&placeholder);
         self.attached_images
             .push(AttachedImage { placeholder, path });
+    }
+
+    /// Hide the composer's placeholder hint (used after the first submission).
+    pub fn clear_placeholder(&mut self) {
+        self.placeholder_text.clear();
     }
 
     pub fn take_recent_submission_images(&mut self) -> Vec<PathBuf> {
@@ -1232,29 +1246,33 @@ impl WidgetRef for ChatComposer {
                     .render_ref(bottom_line_rect, buf);
             }
         }
-        let border_style = if self.has_focus {
-            Style::default().fg(Color::Cyan)
-        } else {
-            Style::default().add_modifier(Modifier::DIM)
-        };
+        // Use a single-line light-grey box for the composer border (no thicker/quad borders).
+        let border_style = Style::default().fg(Color::Gray);
+        // Draw a full box around the composer.
         Block::default()
-            .borders(Borders::LEFT)
-            .border_type(BorderType::QuadrantOutside)
+            .borders(Borders::ALL)
+            .border_type(BorderType::Plain)
             .border_style(border_style)
-            .render_ref(
-                Rect::new(textarea_rect.x, textarea_rect.y, 1, textarea_rect.height),
-                buf,
-            );
-        let mut textarea_rect = textarea_rect;
-        textarea_rect.width = textarea_rect.width.saturating_sub(1);
-        textarea_rect.x += 1;
+            .render_ref(textarea_rect, buf);
 
+        // Render textarea inside the box.
+        let inner = textarea_rect.inner(Margin::new(1, 1));
+        // Prefix a literal " > " before the input cursor on the first line.
+        Line::from(" > ").render_ref(Rect::new(inner.x, inner.y, 3, 1), buf);
+
+        // Shift content area right to leave space for the prefix.
+        let content = Rect::new(
+            inner.x.saturating_add(3),
+            inner.y,
+            inner.width.saturating_sub(3),
+            inner.height,
+        );
         let mut state = self.textarea_state.borrow_mut();
-        StatefulWidgetRef::render_ref(&(&self.textarea), textarea_rect, buf, &mut state);
+        StatefulWidgetRef::render_ref(&(&self.textarea), content, buf, &mut state);
         if self.textarea.text().is_empty() {
             Line::from(self.placeholder_text.as_str())
                 .style(Style::default().dim())
-                .render_ref(textarea_rect.inner(Margin::new(1, 0)), buf);
+                .render_ref(content, buf);
         }
     }
 }

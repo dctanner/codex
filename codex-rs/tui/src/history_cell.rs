@@ -300,7 +300,8 @@ pub(crate) fn new_session_info(
 }
 
 pub(crate) fn new_user_prompt(message: String) -> PlainHistoryCell {
-    // Render user text as lighter lines, each prefixed with "> ".
+    // Render user text as lighter lines, each prefixed with "> ",
+    // with no explicit "user" header.
     let mut lines: Vec<Line<'static>> = Vec::new();
     lines.push(Line::from(""));
     for raw in message.lines() {
@@ -309,7 +310,6 @@ pub(crate) fn new_user_prompt(message: String) -> PlainHistoryCell {
             Span::raw(raw.to_string()).style(Style::default().add_modifier(Modifier::DIM)),
         ]));
     }
-
     PlainHistoryCell { lines }
 }
 
@@ -401,7 +401,7 @@ fn new_parsed_command(
             ParsedCommand::Format { .. } => padded_emoji_with("✨", "Formatting"),
             ParsedCommand::Test { cmd } => padded_emoji_with("🧪", cmd),
             ParsedCommand::Lint { cmd, .. } => padded_emoji_with("🧹", cmd),
-            ParsedCommand::Unknown { cmd } => padded_emoji_with("⌨", cmd),
+            ParsedCommand::Unknown { cmd } => padded_emoji_with("💻", cmd),
             ParsedCommand::Noop { cmd } => padded_emoji_with("🔄", cmd),
         };
         // Append brief summary for common tools when possible
@@ -484,7 +484,7 @@ fn new_exec_command_generic(
             ]));
         } else {
             lines.push(Line::from(vec![
-                Span::styled("    ", Style::default().add_modifier(Modifier::DIM)),
+                "    ".into(),
                 Span::raw(line.to_string()),
             ]));
         }
@@ -496,7 +496,7 @@ fn new_exec_command_generic(
 }
 
 pub(crate) fn new_active_mcp_tool_call(invocation: McpInvocation) -> PlainHistoryCell {
-    let title_line = Line::from(vec!["tool".magenta(), " running...".dim()]);
+    let title_line = Line::from(vec!["tool".magenta(), " running...".into()]);
     let lines: Vec<Line> = vec![
         Line::from(""),
         title_line,
@@ -612,10 +612,7 @@ pub(crate) fn new_completed_mcp_tool_call(
                             format!("link: {uri}")
                         }
                     };
-                    lines.push(Line::styled(
-                        line_text,
-                        Style::default().add_modifier(Modifier::DIM),
-                    ));
+                    lines.push(Line::from(line_text));
                 }
             }
         }
@@ -1098,8 +1095,7 @@ pub(crate) fn new_patch_apply_success(stdout: String) -> PlainHistoryCell {
     if !stdout.trim().is_empty() {
         let mut iter = stdout.lines();
         for (i, raw) in iter.by_ref().take(TOOL_CALL_MAX_LINES).enumerate() {
-            let prefix = if i == 0 { "  └ " } else { "    " };
-
+            let prefix = "";
             // First line is the header; dim it entirely.
             if i == 0 {
                 let s = format!("{prefix}{raw}");
@@ -1120,11 +1116,7 @@ pub(crate) fn new_patch_apply_success(stdout: String) -> PlainHistoryCell {
                 None => "".into(),
             };
 
-            lines.push(Line::from(vec![
-                prefix.into(),
-                status_span,
-                ansi_escape_line(rest).to_string().into(),
-            ]));
+            lines.push(Line::from(vec![status_span, ansi_escape_line(rest).to_string().into()]));
         }
         let remaining = iter.count();
         if remaining > 0 {
@@ -1174,12 +1166,9 @@ fn output_lines(
     let head_end = total.min(limit);
     for (i, raw) in lines[..head_end].iter().enumerate() {
         let mut line = ansi_escape_line(raw);
-        let prefix = if i == 0 && include_angle_pipe {
-            "  └ "
-        } else {
-            "    "
-        };
-        line.spans.insert(0, prefix.into());
+        if include_angle_pipe {
+            // No indentation; preserve original alignment.
+        }
         line.spans.iter_mut().for_each(|span| {
             span.style = span.style.add_modifier(Modifier::DIM);
         });
@@ -1200,7 +1189,6 @@ fn output_lines(
     };
     for raw in lines[tail_start..].iter() {
         let mut line = ansi_escape_line(raw);
-        line.spans.insert(0, "    ".into());
         line.spans.iter_mut().for_each(|span| {
             span.style = span.style.add_modifier(Modifier::DIM);
         });

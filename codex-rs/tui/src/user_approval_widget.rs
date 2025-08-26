@@ -292,7 +292,7 @@ impl UserApprovalWidget {
                     ReviewDecision::Approved => {
                         lines.extend(to_command_display(
                             vec![
-                                "✔ ".fg(Color::Green),
+                                "⏺ ".fg(Color::Green),
                                 "You ".into(),
                                 "approved".bold(),
                                 " codex to run ".into(),
@@ -304,7 +304,7 @@ impl UserApprovalWidget {
                     ReviewDecision::ApprovedForSession => {
                         lines.extend(to_command_display(
                             vec![
-                                "✔ ".fg(Color::Green),
+                                "⏺ ".fg(Color::Green),
                                 "You ".into(),
                                 "approved".bold(),
                                 " codex to run ".into(),
@@ -316,7 +316,7 @@ impl UserApprovalWidget {
                     ReviewDecision::Denied => {
                         lines.extend(to_command_display(
                             vec![
-                                "✗ ".fg(Color::Red),
+                                "⏺ ".fg(Color::Red),
                                 "You ".into(),
                                 "did not approve".bold(),
                                 " codex to run ".into(),
@@ -328,7 +328,7 @@ impl UserApprovalWidget {
                     ReviewDecision::Abort => {
                         lines.extend(to_command_display(
                             vec![
-                                "✗ ".fg(Color::Red),
+                                "⏺ ".fg(Color::Red),
                                 "You ".into(),
                                 "canceled".bold(),
                                 " the request to run ".into(),
@@ -395,7 +395,8 @@ impl WidgetRef for &UserApprovalWidget {
             .enumerate()
             .map(|(idx, opt)| {
                 let style = if idx == self.selected_option {
-                    Style::new().bg(Color::Cyan).fg(Color::Black)
+                    // Foreground + bold only, no background color
+                    Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD)
                 } else {
                     Style::new().add_modifier(Modifier::DIM)
                 };
